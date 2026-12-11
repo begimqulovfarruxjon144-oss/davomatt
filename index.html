@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Davomat</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-secondary-bg-color,#eef1f6);--card:var(--tg-theme-bg-color,#fff);
+--fg:var(--tg-theme-text-color,#18222f);--mute:var(--tg-theme-hint-color,#6b7787);
+--main:var(--tg-theme-button-color,#2b5fd9)}
+body{margin:0;padding:0 12px 20px;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+header{position:sticky;top:0;z-index:1;background:var(--bg);padding:12px 0 10px}
+h1{margin:0;font-size:22px}
+#date{color:var(--mute);font-size:14px}
+#sum{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0;background:var(--card);border-radius:16px;padding:10px 0;text-align:center}
+#sum b{display:block;font-size:28px;color:var(--c);font-variant-numeric:tabular-nums}
+#sum span{font-size:13px;color:var(--mute)}
+#lessons{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+button{min-height:42px;border:0;border-radius:10px;font:inherit;color:var(--fg);background:transparent}
+#lessons button{background:var(--card);font-weight:600}
+#lessons button[aria-pressed=true]{background:var(--main);color:var(--tg-theme-button-text-color,#fff)}
+#hint{margin:8px 0 0;font-size:13px;color:var(--mute)}
+#list{background:var(--card);border-radius:16px;overflow:hidden}
+.row{display:flex;align-items:center;gap:8px;padding:10px;border-bottom:1px solid var(--bg);box-shadow:inset 4px 0 var(--state,transparent)}
+.row>span{flex:1;overflow-wrap:anywhere}
+.row i{font-style:normal;color:var(--mute);min-width:20px;font-size:13px}
+.form{width:64px;flex:none;font-size:12px;background:var(--bg);color:var(--mute)}
+.form.no{background:#7a4fc9;color:#fff;font-weight:700}
+.form:disabled{opacity:.35}
+.seg{display:flex;background:var(--bg);border-radius:12px;padding:3px}
+.seg button{width:36px;min-height:36px;color:var(--mute);font-size:15px;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--c);color:#fff}
+</style>
+</head>
+<body>
+<header>
+<h1>Davomat</h1><div id="date"></div>
+<div id="sum"></div>
+<div id="lessons"></div>
+<p id="hint">Darsni tanlang, keyin kechikkan, NB va formasizlarni belgilang</p>
+</header>
+<main id="list"></main>
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready(); tg.expand();
+const q = new URLSearchParams(location.search);
+const students = JSON.parse(q.get('s') || '[]');   // [[id, ism], ...]
+const kinds = [['k','✓','#23965a','Keldi'],['l','⏰','#c97a06','Kechikdi'],['n','NB','#d23f3f','NB']];
+document.getElementById('date').textContent = new Date().toLocaleDateString('ru-RU');
+const marks = Object.fromEntries(students.map(([id]) => [id, 'k']));
+let lesson = 0;
+const noForm = new Set();   // formasi yo‘qlar
+
+function press(box, btn){
+  for (const b of box.querySelectorAll('button')) b.setAttribute('aria-pressed', b === btn);
+}
+function button(text, onclick){
+  const b = document.createElement('button');
+  b.textContent = text; b.setAttribute('aria-pressed', 'false'); b.onclick = () => onclick(b);
+  return b;
+}
+function summary(){
+  const v = Object.values(marks);
+  sum.innerHTML = kinds.map(([code,, color, title]) =>
+    `<div style="--c:${color}"><b>${v.filter(x => x === code).length}</b><span>${title}</span></div>`).join('');
+}
+
+for (let i = 1; i <= 6; i++)
+  lessons.append(button(i, b => {
+    lesson = i; press(lessons, b);
+    tg.MainButton.setText(`${i}-darsni yuborish`).show();
+  }));
+
+students.forEach(([id, name], n) => {
+  const row = document.createElement('div'); row.className = 'row';
+  const num = document.createElement('i'); num.textContent = n + 1;
+  const label = document.createElement('span'); label.textContent = name;
+  const seg = document.createElement('div'); seg.className = 'seg';
+  const form = button('Forma ✓', () => {
+    noForm.has(id) ? noForm.delete(id) : noForm.add(id);
+    const no = noForm.has(id);
+    form.textContent = no ? 'Forma yo‘q' : 'Forma ✓';
+    form.classList.toggle('no', no);
+  });
+  form.className = 'form';
+  for (const [code, text, color, title] of kinds){
+    const b = button(text, btn => {
+      marks[id] = code; press(seg, btn); summary();
+      form.disabled = code === 'n';
+      row.style.setProperty('--state', code === 'k' ? 'transparent' : color);
+      tg.HapticFeedback?.selectionChanged();
+    });
+    b.style.setProperty('--c', color); b.title = title;
+    b.setAttribute('aria-pressed', code === 'k');
+    seg.append(b);
+  }
+  row.append(num, label, form, seg); list.append(row);
+});
+if (!students.length) list.textContent = 'Ro‘yxat bo‘sh. Botda /davomat tugmasini qayta bosing.';
+summary();
+tg.MainButton.onClick(() => tg.sendData(JSON.stringify({l: lesson, m: marks, f: [...noForm].filter(id => marks[id] !== 'n')})));
+</script>
+</body>
+</html>
